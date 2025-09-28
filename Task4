@@ -1,0 +1,122 @@
+import requests
+from bs4 import BeautifulSoup
+import csv
+import time
+
+# 1. Configuration
+# Replace with the actual URL of the e-commerce category page you want to scrape
+TARGET_URL = 'http://example.com/products/category/electronics' 
+OUTPUT_FILENAME = 'ecommerce_products.csv'
+
+# Set a User-Agent to mimic a browser. 
+# Some sites block requests without a proper User-Agent.
+HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+}
+
+def fetch_page_content(url):
+    """Fetches the HTML content of the given URL."""
+    try:
+        print(f"Attempting to fetch content from: {url}")
+        # Add a small delay to be polite and avoid being blocked
+        time.sleep(1) 
+        response = requests.get(url, headers=HEADERS, timeout=10)
+        response.raise_for_status() # Raise HTTPError for bad responses (4xx or 5xx)
+        print("Successfully fetched page content.")
+        return response.text
+    except requests.exceptions.RequestException as e:
+        print(f"Error fetching the page: {e}")
+        return None
+
+def parse_products(html_content):
+    """Parses the HTML content and extracts product data."""
+    if not html_content:
+        return []
+
+    soup = BeautifulSoup(html_content, 'lxml')
+    products_data = []
+
+    # ⚠️ IMPORTANT: Replace '.product-card' with the actual CSS selector for a single product container
+    # You must inspect the target website's HTML to find the correct selectors.
+    product_containers = soup.select('.product-card') 
+    
+    if not product_containers:
+        print("⚠️ Warning: No product containers found with the selector '.product-card'. Check your selector.")
+        return []
+
+    print(f"Found {len(product_containers)} potential products.")
+
+    for container in product_containers:
+        name = 'N/A'
+        price = 'N/A'
+        rating = 'N/A'
+
+        # ⚠️ Replace '.product-name' with the selector for the product name
+        name_tag = container.select_one('.product-name')
+        if name_tag:
+            name = name_tag.text.strip()
+
+        # ⚠️ Replace '.product-price' with the selector for the product price
+        price_tag = container.select_one('.product-price')
+        if price_tag:
+            # Simple cleaning, adjust based on the price format (e.g., remove currency symbols)
+            price = price_tag.text.strip().replace('$', '').replace('Rs.', '').replace(',', '') 
+
+        # ⚠️ Replace '.product-rating' with the selector for the product rating
+        rating_tag = container.select_one('.product-rating')
+        if rating_tag:
+            # Example: extracting the first number found (e.g., '4.5 stars')
+            rating_text = rating_tag.text.strip()
+            # A more robust regex might be needed depending on the site
+            try:
+                rating = float(rating_text.split(' ')[0]) 
+            except ValueError:
+                rating = rating_text
+
+
+        products_data.append({
+            'name': name,
+            'price': price,
+            'rating': rating
+        })
+
+    return products_data
+
+def save_to_csv(data, filename):
+    """Saves the list of dictionaries to a CSV file."""
+    if not data:
+        print("No data to save.")
+        return
+
+    # Define the fields/columns for the CSV
+    fieldnames = ['name', 'price', 'rating']
+
+    try:
+        with open(filename, 'w', newline='', encoding='utf-8') as csvfile:
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+
+            # Write the header row
+            writer.writeheader() 
+
+            # Write the data rows
+            writer.writerows(data)
+
+        print(f"\n✅ Successfully saved {len(data)} products to {filename}")
+    except IOError as e:
+        print(f"Error writing to CSV file: {e}")
+
+# 3. Main execution block
+def main():
+    """Executes the web scraping and data storage process."""
+    html_content = fetch_page_content(TARGET_URL)
+    
+    if html_content:
+        product_list = parse_products(html_content)
+        save_to_csv(product_list, OUTPUT_FILENAME)
+    else:
+        print("Scraping failed due to an error fetching content.")
+
+if __name__ == '__main__':
+    # REMINDER: Respect the website's robots.txt and Terms of Service.
+    # Web scraping may be restricted or prohibited.
+    main()
